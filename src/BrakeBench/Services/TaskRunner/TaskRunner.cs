@@ -90,7 +90,7 @@ namespace BrakeBench.Services.TaskRunner
             ConsoleOutput.WriteLine(string.Format("{1}{1} - Running Command: {0}", command.Name, Environment.NewLine), ConsoleColor.Cyan);
 
             string commandString = this.PreProcessCommand(task, command, taskNameValue);
-            StringBuilder logData = task.MinimumMeasurementSeconds > 0
+            StringBuilder logData = task.MeasurementSeconds > 0
                 ? await MeasurementProcess.Run(commandString, task,
                     Path.Combine("reports/logs", this.GetOutputFilename(command, task, taskNameValue) + ".log"))
                 : await this.RunHandBrakeCli(commandString);

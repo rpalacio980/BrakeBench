@@ -23,7 +23,7 @@ namespace BrakeBench.Services.TaskRunner
             }
 
             var window = new MeasurementWindow(
-                task.MinimumMeasurementSeconds, task.SourceFrameCount, task.SourceFrameRate);
+                task.MeasurementSeconds, task.SourceFrameCount, task.SourceFrameRate);
             var log = new StringBuilder();
             var progressJson = new StringBuilder();
             var sync = new object();
@@ -169,7 +169,7 @@ namespace BrakeBench.Services.TaskRunner
                 if (!window.Reached)
                 {
                     throw new InvalidOperationException(
-                        "HandBrake source ended before both minimum measurement durations were reached.");
+                        "HandBrake ended before either measurement limit was reached.");
                 }
 
                 decimal? fps = new LogService().ProcessLog(log).FPS;
@@ -178,7 +178,7 @@ namespace BrakeBench.Services.TaskRunner
                     throw new InvalidOperationException("HandBrake did not report positive native average FPS.");
                 }
 
-                stopReason = canceledByMeasurement ? "MeasurementMinimumReached" : "SourceCompletedAfterMinimum";
+                stopReason = canceledByMeasurement ? "MeasurementLimitReached" : "SourceCompletedAtLimit";
                 return log;
             }
             finally
@@ -197,8 +197,8 @@ namespace BrakeBench.Services.TaskRunner
                 File.WriteAllText(logPath, log.ToString());
                 File.WriteAllText(logPath + ".measurement.json", JsonConvert.SerializeObject(new
                 {
-                    MeasurementProtocolVersion = 1,
-                    MinimumMeasurementSeconds = task.MinimumMeasurementSeconds,
+                    MeasurementProtocolVersion = 2,
+                    MeasurementSeconds = task.MeasurementSeconds,
                     window.EncodingSeconds,
                     window.VideoSeconds,
                     StopReason = stopReason,

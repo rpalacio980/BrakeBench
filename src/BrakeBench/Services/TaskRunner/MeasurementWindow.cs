@@ -5,23 +5,23 @@ namespace BrakeBench.Services.TaskRunner
 
     public sealed class MeasurementWindow
     {
-        private readonly double minimumSeconds;
+        private readonly double limitSeconds;
         private readonly int sourceFrameCount;
         private readonly double sourceFrameRate;
         private double? previousTimestamp;
         private bool wasEncoding;
 
-        public MeasurementWindow(double minimumSeconds, int sourceFrameCount, double sourceFrameRate)
+        public MeasurementWindow(double limitSeconds, int sourceFrameCount, double sourceFrameRate)
         {
-            if (!double.IsFinite(minimumSeconds) || minimumSeconds <= 0 ||
+            if (!double.IsFinite(limitSeconds) || limitSeconds <= 0 ||
                 sourceFrameCount < 1 || sourceFrameCount > 10000000 ||
                 !double.IsFinite(sourceFrameRate) || sourceFrameRate <= 0 ||
-                sourceFrameCount / sourceFrameRate <= minimumSeconds)
+                sourceFrameCount / sourceFrameRate <= limitSeconds)
             {
-                throw new ArgumentException("Measurement requires a positive minimum and a longer constant-frame-rate source.");
+                throw new ArgumentException("Measurement requires a positive limit and a longer constant-frame-rate source.");
             }
 
-            this.minimumSeconds = minimumSeconds;
+            this.limitSeconds = limitSeconds;
             this.sourceFrameCount = sourceFrameCount;
             this.sourceFrameRate = sourceFrameRate;
         }
@@ -30,7 +30,7 @@ namespace BrakeBench.Services.TaskRunner
 
         public double VideoSeconds { get; private set; }
 
-        public bool Reached => Math.Min(this.EncodingSeconds, this.VideoSeconds) >= this.minimumSeconds;
+        public bool Reached => this.EncodingSeconds >= this.limitSeconds || this.VideoSeconds >= this.limitSeconds;
 
         public void Observe(JObject state, double timestamp)
         {

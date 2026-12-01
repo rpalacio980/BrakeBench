@@ -30,7 +30,7 @@ namespace BrakeBench.Services.Config.Model
 
         public int Runs { get; set; }
 
-        public double MinimumMeasurementSeconds { get; set; }
+        public double MeasurementSeconds { get; set; }
 
         public int SourceFrameCount { get; set; }
 
