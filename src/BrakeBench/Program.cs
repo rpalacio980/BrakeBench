@@ -91,7 +91,10 @@ namespace BrakeBench
             ConsoleOutput.WriteLine(string.Empty);
             ConsoleOutput.WriteLine("Benchmark Complete. Press any key to exit.");
 
-            Console.Read();
+            if (taskItem.MinimumMeasurementSeconds <= 0)
+            {
+                Console.Read();
+            }
         }
 
         public static void Init()

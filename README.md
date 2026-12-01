@@ -6,6 +6,58 @@ Supports:
 - Multi-run average calculations 
 - Ability to setup many different task profiles that can be executed by id.
 
+## Minimum measurement window
+
+This fork optionally stops each benchmark run when both active encoding time
+and processed source-video duration reach the configured minimum:
+
+```
+min(encoding_elapsed_seconds, processed_video_seconds) >= MinimumMeasurementSeconds
+```
+
+HandBrake itself is unchanged. FPS continues to come from HandBrake's native
+`work: average` summary through the existing BrakeBench log parser and CSV
+writer. Partial output is expected for an intentionally stopped measurement.
+
+Add these properties to a benchmark task:
+
+```json
+{
+  "MinimumMeasurementSeconds": 10,
+  "SourceFrameCount": 18000,
+  "SourceFrameRate": 30,
+  "MeasurementTimeoutSeconds": 3600
+}
+```
+
+The source must have a known constant frame rate, an exact frame count, and
+be longer than the minimum. Include `--json --stop-at frames:18000` in the
+custom HandBrake command, using the same full-source frame count as the task.
+The frame limit fixes the denominator of native progress; it is not a
+ten-second video cutoff. Processed-video seconds use conservative native sync
+frame progress, not the number of frames muxed to the partial output.
+
+Only the final encoding pass contributes. Scanning and pauses are excluded.
+BrakeBench sends SIGINT after both minimums, waits for all redirected output,
+and accepts cancellation only when it requested that stop and HandBrake
+reports the expected cancellation code and signal. Missing/zero native FPS,
+unexpected exits, source exhaustion before the minimum and safety timeouts
+fail the measurement instead of producing a successful CSV.
+
+Windows measurement runs require a dedicated console, for example through
+PowerShell `Start-Process`; do not launch in a shared interactive console.
+Per-encode `.log.measurement.json` receipts record both durations, stop reason
+and child exit code. This mode exits after writing reports without waiting
+for a key. Omitting `MinimumMeasurementSeconds` preserves upstream behavior.
+Windows x64 execution has been functionally tested; other runtime platforms
+and hardware encoders need their own acceptance.
+
+Run the focused measurement checks with:
+
+```
+dotnet run --project tests/BrakeBench.Measurement.Tests/BrakeBench.Measurement.Tests.csproj
+```
+
 
 ## Usage
 

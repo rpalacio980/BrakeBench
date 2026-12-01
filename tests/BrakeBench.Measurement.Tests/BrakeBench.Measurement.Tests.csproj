@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+    <Compile Include="..\..\src\BrakeBench\Services\TaskRunner\MeasurementWindow.cs" Link="MeasurementWindow.cs" />
+    <Compile Include="MeasurementWindow.Tests.cs" />
+  </ItemGroup>
+</Project>
