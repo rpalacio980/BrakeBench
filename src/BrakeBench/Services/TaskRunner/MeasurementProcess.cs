@@ -28,6 +28,7 @@ namespace BrakeBench.Services.TaskRunner
             var progressJson = new StringBuilder();
             var sync = new object();
             var fault = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stopping = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var clock = Stopwatch.StartNew();
             int stopRequested = 0;
             bool collecting = false;
@@ -59,11 +60,33 @@ namespace BrakeBench.Services.TaskRunner
             };
             ConsoleCancelEventHandler handler = (sender, args) =>
             {
-                args.Cancel = Volatile.Read(ref stopRequested) == 1;
+                args.Cancel = Volatile.Read(ref stopRequested) != 0;
             };
             if (windows)
             {
                 Console.CancelKeyPress += handler;
+            }
+
+            void RequestStop(int reason)
+            {
+                if (Interlocked.CompareExchange(ref stopRequested, reason, 0) != 0)
+                {
+                    return;
+                }
+
+                if (windows)
+                {
+                    if (!GenerateConsoleCtrlEvent(0, 0) && !process.HasExited)
+                    {
+                        throw new Win32Exception(Marshal.GetLastWin32Error());
+                    }
+                }
+                else if (Kill(process.Id, 2) != 0 && !process.HasExited)
+                {
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                }
+
+                stopping.TrySetResult(true);
             }
 
             process.ErrorDataReceived += (sender, args) =>
@@ -108,19 +131,9 @@ namespace BrakeBench.Services.TaskRunner
                     lock (sync)
                     {
                         window.Observe(JObject.Parse(progressJson.ToString()), clock.Elapsed.TotalSeconds);
-                        if (window.Reached && Interlocked.CompareExchange(ref stopRequested, 1, 0) == 0)
+                        if (window.Reached)
                         {
-                            if (windows)
-                            {
-                                if (!GenerateConsoleCtrlEvent(0, 0) && !process.HasExited)
-                                {
-                                    throw new Win32Exception(Marshal.GetLastWin32Error());
-                                }
-                            }
-                            else if (Kill(process.Id, 2) != 0 && !process.HasExited)
-                            {
-                                throw new Win32Exception(Marshal.GetLastWin32Error());
-                            }
+                            RequestStop(1);
                         }
                     }
                 }
@@ -139,16 +152,30 @@ namespace BrakeBench.Services.TaskRunner
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
                 Task exited = process.WaitForExitAsync();
-                Task winner = await Task.WhenAny(exited, fault.Task,
+                Task winner = await Task.WhenAny(exited, fault.Task, stopping.Task,
                     Task.Delay(TimeSpan.FromSeconds(task.MeasurementTimeoutSeconds)));
                 if (winner == fault.Task)
                 {
                     throw new InvalidOperationException("HandBrake measurement observation failed.", await fault.Task);
                 }
 
+                if (winner != exited && winner != stopping.Task)
+                {
+                    RequestStop(2);
+                }
+
                 if (winner != exited)
                 {
-                    throw new TimeoutException("HandBrake exceeded its measurement safety timeout.");
+                    Task shutdown = await Task.WhenAny(exited, fault.Task, Task.Delay(TimeSpan.FromSeconds(60)));
+                    if (shutdown == fault.Task)
+                    {
+                        throw new InvalidOperationException("HandBrake measurement observation failed.", await fault.Task);
+                    }
+                    if (shutdown != exited)
+                    {
+                        stopReason = "GracefulStopTimeout";
+                        throw new TimeoutException("HandBrake did not exit within 60 seconds of the measurement stop request.");
+                    }
                 }
 
                 await exited;
@@ -159,17 +186,11 @@ namespace BrakeBench.Services.TaskRunner
                 }
 
                 string text = log.ToString();
-                bool canceledByMeasurement = Volatile.Read(ref stopRequested) == 1 && exitCode == 1 &&
+                bool canceledByMeasurement = Volatile.Read(ref stopRequested) != 0 && exitCode == 1 &&
                     text.Contains("Signal 2 received", StringComparison.Ordinal);
                 if (exitCode != 0 && !canceledByMeasurement)
                 {
                     throw new InvalidOperationException($"Unexpected HandBrake exit code {exitCode}.");
-                }
-
-                if (!window.Reached)
-                {
-                    throw new InvalidOperationException(
-                        "HandBrake ended before either measurement limit was reached.");
                 }
 
                 decimal? fps = new LogService().ProcessLog(log).FPS;
@@ -178,7 +199,8 @@ namespace BrakeBench.Services.TaskRunner
                     throw new InvalidOperationException("HandBrake did not report positive native average FPS.");
                 }
 
-                stopReason = canceledByMeasurement ? "MeasurementLimitReached" : "SourceCompletedAtLimit";
+                stopReason = Volatile.Read(ref stopRequested) == 2 ? "WallClockLimitReached" :
+                    canceledByMeasurement ? "ActiveEncodingLimitReached" : "SourceCompleted";
                 return log;
             }
             finally
@@ -187,6 +209,10 @@ namespace BrakeBench.Services.TaskRunner
                 {
                     process.Kill(entireProcessTree: true);
                     await process.WaitForExitAsync();
+                }
+                if (started)
+                {
+                    exitCode = process.ExitCode;
                 }
 
                 if (windows)
@@ -197,10 +223,11 @@ namespace BrakeBench.Services.TaskRunner
                 File.WriteAllText(logPath, log.ToString());
                 File.WriteAllText(logPath + ".measurement.json", JsonConvert.SerializeObject(new
                 {
-                    MeasurementProtocolVersion = 2,
+                    MeasurementProtocolVersion = 3,
                     MeasurementSeconds = task.MeasurementSeconds,
                     window.EncodingSeconds,
                     window.VideoSeconds,
+                    WallSeconds = clock.Elapsed.TotalSeconds,
                     StopReason = stopReason,
                     ExitCode = exitCode
                 }, Formatting.Indented));

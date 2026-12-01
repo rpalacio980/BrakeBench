@@ -15,10 +15,9 @@ namespace BrakeBench.Services.TaskRunner
         {
             if (!double.IsFinite(limitSeconds) || limitSeconds <= 0 ||
                 sourceFrameCount < 1 || sourceFrameCount > 10000000 ||
-                !double.IsFinite(sourceFrameRate) || sourceFrameRate <= 0 ||
-                sourceFrameCount / sourceFrameRate <= limitSeconds)
+                !double.IsFinite(sourceFrameRate) || sourceFrameRate <= 0)
             {
-                throw new ArgumentException("Measurement requires a positive limit and a longer constant-frame-rate source.");
+                throw new ArgumentException("Measurement requires a positive encoding-time limit and valid constant-frame-rate source metadata.");
             }
 
             this.limitSeconds = limitSeconds;
@@ -30,7 +29,7 @@ namespace BrakeBench.Services.TaskRunner
 
         public double VideoSeconds { get; private set; }
 
-        public bool Reached => this.EncodingSeconds >= this.limitSeconds || this.VideoSeconds >= this.limitSeconds;
+        public bool Reached => this.EncodingSeconds >= this.limitSeconds;
 
         public void Observe(JObject state, double timestamp)
         {

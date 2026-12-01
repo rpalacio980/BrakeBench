@@ -8,11 +8,11 @@ Supports:
 
 ## Bounded measurement window
 
-This fork optionally stops each benchmark run when either active encoding time
-or processed source-video duration reaches the configured limit, whichever happens first:
+This fork optionally stops each benchmark run at the active encoding-time
+or total wall-clock limit, or accepts normal source completion, whichever happens first:
 
 ```
-encoding_elapsed_seconds >= MeasurementSeconds OR processed_video_seconds >= MeasurementSeconds
+encoding_elapsed_seconds >= MeasurementSeconds OR wall_seconds >= MeasurementTimeoutSeconds OR normal_source_completion
 ```
 
 HandBrake itself is unchanged. FPS continues to come from HandBrake's native
@@ -23,34 +23,40 @@ Add these properties to a benchmark task:
 
 ```json
 {
-  "MeasurementSeconds": 300,
+  "MeasurementSeconds": 180,
   "SourceFrameCount": 18000,
   "SourceFrameRate": 30,
-  "MeasurementTimeoutSeconds": 3600
+  "MeasurementTimeoutSeconds": 900
 }
 ```
 
-The source must have a known constant frame rate, an exact frame count, and
-be longer than the limit. Include `--json --stop-at frames:18000` in the
+The source must have a known constant frame rate and an exact frame count;
+it may be shorter than the encoding-time limit. Include `--json --stop-at frames:18000` in the
 custom HandBrake command, using the same full-source frame count as the task.
 The frame limit fixes the denominator of native progress; it is not a
-fixed short-video cutoff. Processed-video seconds use conservative native sync
-frame progress, not the number of frames muxed to the partial output.
+fixed short-video cutoff. Processed-video seconds remain diagnostic metadata,
+not a stop condition. The source is not looped to fill the encoding-time limit.
 
 Only the final encoding pass contributes. Scanning and pauses are excluded.
-BrakeBench sends SIGINT at the first limit, waits for all redirected output,
+BrakeBench sends SIGINT at the active-time limit, waits for all redirected output,
 and accepts cancellation only when it requested that stop and HandBrake
-reports the expected cancellation code and signal. Missing/zero native FPS,
-unexpected exits, source exhaustion before either limit and safety timeouts
-fail the measurement instead of producing a successful CSV.
+reports the expected cancellation code and signal. Normal source completion
+with exit code zero and positive native FPS also succeeds before the limit.
+The total wall-clock limit also requests SIGINT and accepts the native FPS/CSV,
+even when the active-time target has not been reached. The 900-second example
+includes startup and scanning; shutdown has a separate 60-second grace period
+after either stop request. Missing/zero native FPS, unexpected exits, or failure
+to exit within that grace period fail the measurement instead of producing a
+successful CSV. A stuck owned child is then forcibly terminated.
 
 Windows measurement runs require a dedicated console, for example through
 PowerShell `Start-Process`; do not launch in a shared interactive console.
-Per-encode `.log.measurement.json` receipts record both durations, stop reason
+Per-encode `.log.measurement.json` receipts record active, source and wall durations, stop reason
 and child exit code. This mode exits after writing reports without waiting
 for a key. Omitting `MeasurementSeconds` preserves upstream behavior.
-Measurement protocol 2 replaces the earlier, incorrect both-minimums protocol 1;
-callers must reject protocol 1 rather than silently reinterpret it.
+Measurement protocol 3 identifies active-time-or-source-completion semantics.
+Protocol 2 binaries retain their earlier active-or-video-duration behavior;
+callers must not relabel an older binary as protocol 3. Protocol 1 is rejected.
 Windows x64 execution has been functionally tested; other runtime platforms
 and hardware encoders need their own acceptance.
 

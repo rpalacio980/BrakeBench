@@ -17,7 +17,9 @@ static class Tests
         var fast = new MeasurementWindow(10, 3600, 30);
         fast.Observe(Progress(0), 0);
         fast.Observe(Progress(301.0 / 3600), 1);
-        Check(fast.Reached && fast.EncodingSeconds < 10, "Stop on video duration without waiting for encoding time.");
+        Check(!fast.Reached && fast.VideoSeconds >= 10, "Do not stop merely because processed source duration reaches the encoding-time limit.");
+        fast.Observe(Progress(0.9), 10);
+        Check(fast.Reached, "Fast encoders must also reach the active encoding-time limit.");
 
         var slow = new MeasurementWindow(10, 3600, 30);
         slow.Observe(Progress(0), 0);
@@ -37,13 +39,16 @@ static class Tests
         var boundary = new MeasurementWindow(10, 3600, 30);
         boundary.Observe(Progress(0), 0);
         boundary.Observe(Progress(300.0 / 3600), 1);
-        Check(!boundary.Reached, "Do not cross the video limit early due to native float rounding.");
+        Check(!boundary.Reached && boundary.VideoSeconds < 10, "Keep video progress conservative without treating it as a stop condition.");
         boundary.Observe(Progress(301.0 / 3600), 2);
-        Check(boundary.Reached, "Stop when the conservative video progress reaches the limit.");
-        try { new MeasurementWindow(120, 3600, 30); throw new Exception("Short source accepted."); }
+        Check(!boundary.Reached && boundary.VideoSeconds >= 10, "Source progress must not substitute for active encoding time.");
+        var shortSource = new MeasurementWindow(180, 300, 30);
+        shortSource.Observe(Progress(1), 0);
+        Check(!shortSource.Reached, "A shorter source is valid; normal process completion handles its end.");
+        try { new MeasurementWindow(0, 3600, 30); throw new Exception("Invalid limit accepted."); }
         catch (ArgumentException) { }
         try { boundary.Observe(Progress(double.NaN), 21); throw new Exception("Invalid progress accepted."); }
         catch (ArgumentException) { }
-        Console.WriteLine("Passed: fast, slow, pause/scan/pass exclusion, rounding and invalid-input measurement cases.");
+        Console.WriteLine("Passed: active-only stop, fast/slow encoders, pause/scan/pass exclusion, short sources and invalid-input measurement cases.");
     }
 }
