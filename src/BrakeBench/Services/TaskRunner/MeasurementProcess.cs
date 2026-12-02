@@ -166,7 +166,7 @@ namespace BrakeBench.Services.TaskRunner
 
                 if (winner != exited)
                 {
-                    Task shutdown = await Task.WhenAny(exited, fault.Task, Task.Delay(TimeSpan.FromSeconds(60)));
+                    Task shutdown = await Task.WhenAny(exited, fault.Task, Task.Delay(TimeSpan.FromMinutes(5)));
                     if (shutdown == fault.Task)
                     {
                         throw new InvalidOperationException("HandBrake measurement observation failed.", await fault.Task);
@@ -174,7 +174,7 @@ namespace BrakeBench.Services.TaskRunner
                     if (shutdown != exited)
                     {
                         stopReason = "GracefulStopTimeout";
-                        throw new TimeoutException("HandBrake did not exit within 60 seconds of the measurement stop request.");
+                        throw new TimeoutException("HandBrake did not exit within 300 seconds of the measurement stop request.");
                     }
                 }
 

@@ -44,7 +44,7 @@ reports the expected cancellation code and signal. Normal source completion
 with exit code zero and positive native FPS also succeeds before the limit.
 The total wall-clock limit also requests SIGINT and accepts the native FPS/CSV,
 even when the active-time target has not been reached. The 900-second example
-includes startup and scanning; shutdown has a separate 60-second grace period
+includes startup and scanning; shutdown has a separate 300-second grace period
 after either stop request. Missing/zero native FPS, unexpected exits, or failure
 to exit within that grace period fail the measurement instead of producing a
 successful CSV. A stuck owned child is then forcibly terminated.
